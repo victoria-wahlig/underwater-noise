@@ -1,0 +1,366 @@
+clc; clear;
+%% Frequency cutoff (Hz)
+fMax = 5000;   % analyze 0–5 kHz only
+shipData = [];
+controlData = [];
+files = {
+   'ferry.wav'
+   'cruise ship liberty of the seas.wav'
+   'ship 1 - 2.wav'
+   'ship 2 - 2 .wav'
+   'ship4.wav'
+   'IN PORT.wav'
+   'Project.wav'
+   'day 1 of testing.wav'
+};
+for i = 1:length(files)
+  
+   filename = files{i};
+   [data, fs] = audioread(filename);
+  
+   if size(data,2) > 1
+       data = mean(data,2);
+   end
+  
+   totalTime = length(data)/fs;
+  
+   switch filename
+      
+       case 'ferry.wav'
+           shipSegments = [0 161];
+           controlSegments = [161 totalTime];
+          
+       case 'cruise ship liberty of the seas.wav'
+           shipSegments = [0 294];
+           controlSegments = [294 totalTime];
+          
+       case 'ship 1 - 2.wav'
+           shipSegments = [240 380];
+           controlSegments = [0 240];
+          
+       case 'ship 2 - 2 .wav'
+           shipSegments = [115 totalTime];
+           controlSegments = [60 115];
+          
+       case 'ship4.wav'
+           shipSegments = [0 53];
+           controlSegments = [53 totalTime];
+          
+       case 'IN PORT.wav'
+           shipSegments = [];
+           controlSegments = [153 totalTime];
+          
+       case 'Project.wav'
+           shipSegments = [18 24; 33 44];
+           controlSegments = [9 18; 24 33; 44 60];
+          
+       case 'day 1 of testing.wav'
+           shipSegments = [210 totalTime];
+           controlSegments = [0 210];
+          
+   end
+  
+   %% ----- Process Ship Segments -----
+   for s = 1:size(shipSegments,1)
+      
+       if isempty(shipSegments)
+           break
+       end
+      
+       idxStart = max(1, floor(shipSegments(s,1)*fs)+1);
+       idxEnd = min(length(data), floor(shipSegments(s,2)*fs));
+      
+       if idxStart < idxEnd
+           segment = data(idxStart:idxEnd);
+           [Pxx, f] = pwelch(segment, [], [], [], fs);
+           totalPower = trapz(f(f<=fMax), Pxx(f<=fMax));
+           shipData = [shipData; totalPower];
+       end
+   end
+  
+   %% ----- Process Control Segments -----
+   for c = 1:size(controlSegments,1)
+      
+       idxStart = max(1, floor(controlSegments(c,1)*fs)+1);
+       idxEnd = min(length(data), floor(controlSegments(c,2)*fs));
+      
+       if idxStart < idxEnd
+           segment = data(idxStart:idxEnd);
+           [Pxx, f] = pwelch(segment, [], [], [], fs);
+           totalPower = trapz(f(f<=fMax), Pxx(f<=fMax));
+           controlData = [controlData; totalPower];
+       end
+   end
+  
+end
+%% ==============================
+% SAMPLE COUNTS
+% ==============================
+fprintf('\nShip segments: %d\n', length(shipData));
+fprintf('Control segments: %d\n', length(controlData));
+%% ==============================
+% TWO-SAMPLE WELCH T-TEST
+% ==============================
+fprintf('\n======================================\n');
+fprintf('Ship vs Control (0–5 kHz Power)\n');
+fprintf('H0: μ_ship = μ_control\n');
+fprintf('HA: μ_ship ≠ μ_control\n');
+fprintf('======================================\n');
+[h,p,ci,stats] = ttest2(shipData, controlData, ...
+   'Vartype','unequal');
+fprintf('Ship Mean: %.4e\n', mean(shipData));
+fprintf('Control Mean: %.4e\n', mean(controlData));
+fprintf('t = %.3f\n', stats.tstat);
+fprintf('df = %.2f\n', stats.df);
+fprintf('p-value = %.5f\n', p);
+if p < 0.05
+   fprintf('Significant difference detected.\n');
+else
+   fprintf('No statistically significant difference.\n');
+end
+%% ==========================================
+% SIGNIFICANCE TEST: SHIP vs CONTROL
+% WITHIN ANIMAL FREQUENCY BANDS
+% ==========================================
+clc;
+nfft = 4096;
+window = 2048;
+noverlap = 1024;
+animalBands = {
+   'Right Whale', 20, 500;
+   'Humpback Whale', 80, 4000;
+   'Atlantic Cod', 10, 650;
+   'Atlantic Salmon', 100, 580;
+};
+fprintf('\n======================================\n');
+fprintf('Ship vs Control Significance by Animal Band\n');
+fprintf('======================================\n');
+for b = 1:size(animalBands,1)
+  
+   bandName = animalBands{b,1};
+   fLow = animalBands{b,2};
+   fHigh = animalBands{b,3};
+  
+   shipBandEnergy = [];
+   controlBandEnergy = [];
+  
+   for i = 1:length(files)
+      
+       filename = files{i};
+       [data, fs] = audioread(filename);
+      
+       if size(data,2) > 1
+           data = mean(data,2);
+       end
+      
+       totalTime = length(data)/fs;
+      
+       switch filename
+          
+           case 'ferry.wav'
+               shipSegments = [0 161];
+               controlSegments = [161 totalTime];
+              
+           case 'cruise ship liberty of the seas.wav'
+               shipSegments = [0 294];
+               controlSegments = [294 totalTime];
+              
+           case 'ship 1 - 2.wav'
+               shipSegments = [240 380];
+               controlSegments = [0 240];
+              
+           case 'ship 2 - 2 .wav'
+               shipSegments = [115 totalTime];
+               controlSegments = [60 115];
+              
+           case 'ship4.wav'
+               shipSegments = [0 53];
+               controlSegments = [53 totalTime];
+              
+           case 'IN PORT.wav'
+               shipSegments = [];
+               controlSegments = [153 totalTime];
+              
+           case 'Project.wav'
+               shipSegments = [18 24; 33 44];
+               controlSegments = [9 18; 24 33; 44 60];
+              
+           case 'day 1 of testing.wav'
+               shipSegments = [210 totalTime];
+               controlSegments = [0 210];
+       end
+      
+       % ---- Ship Segments ----
+       for s = 1:size(shipSegments,1)
+           if isempty(shipSegments)
+               break
+           end
+          
+           idxStart = max(1, floor(shipSegments(s,1)*fs)+1);
+           idxEnd = min(length(data), floor(shipSegments(s,2)*fs));
+          
+           if idxStart < idxEnd
+               segment = data(idxStart:idxEnd);
+               [Pxx, f] = pwelch(segment, window, noverlap, nfft, fs);
+               idx = f >= fLow & f <= fHigh;
+               energy = trapz(f(idx), Pxx(idx));
+               shipBandEnergy = [shipBandEnergy; energy];
+           end
+       end
+      
+       % ---- Control Segments ----
+       for c = 1:size(controlSegments,1)
+          
+           idxStart = max(1, floor(controlSegments(c,1)*fs)+1);
+           idxEnd = min(length(data), floor(controlSegments(c,2)*fs));
+          
+           if idxStart < idxEnd
+               segment = data(idxStart:idxEnd);
+               [Pxx, f] = pwelch(segment, window, noverlap, nfft, fs);
+               idx = f >= fLow & f <= fHigh;
+               energy = trapz(f(idx), Pxx(idx));
+               controlBandEnergy = [controlBandEnergy; energy];
+           end
+       end
+      
+   end
+  
+   % Welch two-sample t-test
+   [h,p,ci,stats] = ttest2(shipBandEnergy, controlBandEnergy, ...
+       'Vartype','unequal');
+  
+   fprintf('\n--- %s ---\n', bandName);
+   fprintf('Ship Mean: %.4e\n', mean(shipBandEnergy));
+   fprintf('Control Mean: %.4e\n', mean(controlBandEnergy));
+   fprintf('t = %.3f, df = %.2f\n', stats.tstat, stats.df);
+   fprintf('p-value = %.5f\n', p);
+  
+   if p < 0.05
+       fprintf('Significant difference detected.\n');
+   else
+       fprintf('No statistically significant difference.\n');
+   end
+  
+end
+%% ==========================================
+% LARGE VESSELS (3) vs CONTROL TEST
+% ==========================================
+largeVessels = {
+   'ship4.wav'
+   'ship 2 - 2 .wav'
+   'cruise ship liberty of the seas.wav'
+};
+nfft = 4096;
+window = 2048;
+noverlap = 1024;
+fMax = 5000;
+largeEnergy = [];
+controlEnergy = [];
+for i = 1:length(files)
+  
+   filename = files{i};
+   [data, fs] = audioread(filename);
+  
+   if size(data,2) > 1
+       data = mean(data,2);
+   end
+  
+   totalTime = length(data)/fs;
+  
+   switch filename
+      
+       case 'ferry.wav'
+           shipSegments = [0 161];
+           controlSegments = [161 totalTime];
+          
+       case 'cruise ship liberty of the seas.wav'
+           shipSegments = [0 294];
+           controlSegments = [294 totalTime];
+          
+       case 'ship 1 - 2.wav'
+           shipSegments = [240 380];
+           controlSegments = [0 240];
+          
+       case 'ship 2 - 2 .wav'
+           shipSegments = [115 totalTime];
+           controlSegments = [60 115];
+          
+       case 'ship4.wav'
+           shipSegments = [0 53];
+           controlSegments = [53 totalTime];
+          
+       case 'IN PORT.wav'
+           shipSegments = [];
+           controlSegments = [153 totalTime];
+          
+       case 'Project.wav'
+           shipSegments = [18 24; 33 44];
+           controlSegments = [9 18; 24 33; 44 60];
+          
+       case 'day 1 of testing.wav'
+           shipSegments = [210 totalTime];
+           controlSegments = [0 210];
+   end
+  
+   % ---- Ship Segments ----
+   for s = 1:size(shipSegments,1)
+      
+       if isempty(shipSegments)
+           break
+       end
+      
+       idxStart = max(1, floor(shipSegments(s,1)*fs)+1);
+       idxEnd = min(length(data), floor(shipSegments(s,2)*fs));
+      
+       if idxStart < idxEnd
+          
+           segment = data(idxStart:idxEnd);
+           [Pxx, f] = pwelch(segment, window, noverlap, nfft, fs);
+           idx = f <= fMax;
+           energy = trapz(f(idx), Pxx(idx));
+          
+           if any(strcmp(filename, largeVessels))
+               largeEnergy = [largeEnergy; energy];
+           end
+       end
+   end
+  
+   % ---- Control Segments ----
+   for c = 1:size(controlSegments,1)
+      
+       idxStart = max(1, floor(controlSegments(c,1)*fs)+1);
+       idxEnd = min(length(data), floor(controlSegments(c,2)*fs));
+      
+       if idxStart < idxEnd
+          
+           segment = data(idxStart:idxEnd);
+           [Pxx, f] = pwelch(segment, window, noverlap, nfft, fs);
+           idx = f <= fMax;
+           energy = trapz(f(idx), Pxx(idx));
+          
+           controlEnergy = [controlEnergy; energy];
+       end
+   end
+  
+end
+%% ---- Statistics ----
+meanLarge = mean(largeEnergy);
+meanControl = mean(controlEnergy);
+foldIncrease = meanLarge / meanControl;
+[h,p,ci,stats] = ttest2(largeEnergy, controlEnergy, ...
+   'Vartype','unequal');
+fprintf('\n======================================\n');
+fprintf('Large Vessels (n=%d) vs Control (n=%d)\n', ...
+       length(largeEnergy), length(controlEnergy));
+fprintf('======================================\n');
+fprintf('Large Vessel Mean: %.4e\n', meanLarge);
+fprintf('Control Mean: %.4e\n', meanControl);
+fprintf('Fold Increase: %.2f x\n', foldIncrease);
+fprintf('t = %.3f, df = %.2f\n', stats.tstat, stats.df);
+fprintf('p-value = %.5f\n', p);
+if p < 0.05
+   fprintf('Significant difference detected.\n');
+else
+   fprintf('No statistically significant difference.\n');
+end
+
